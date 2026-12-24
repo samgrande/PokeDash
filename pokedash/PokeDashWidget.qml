@@ -25,12 +25,13 @@ DesktopPluginComponent {
 
     readonly property var roster: RoamGen.PokeDashGenerator.defaultRoster
     readonly property var activeCritter: RoamGen.PokeDashGenerator.getByName(root.selectedCritter, root.roster)
-    readonly property string activeSpriteUrl: RoamGen.PokeDashGenerator.spriteUrl(root.activeCritter.dexId, root.spriteStyle)
 
     // --- Offline sprite cache -------------------------------------------
     // Local-first: ~/.cache/pokedash/<dexId>-<style>.gif if present,
     // otherwise download it there (via .tmp + rename so a killed
     // download can't leave a corrupt file), otherwise remote URL.
+    // Each resolve gets its own Process so a slow download for a previous
+    // critter can never be attributed to the current one.
     property string spriteSource: ""
     property int resolveToken: 0
 
@@ -38,27 +39,35 @@ DesktopPluginComponent {
         var token = ++root.resolveToken
         var dexId = root.activeCritter.dexId
         var style = root.spriteStyle
-        var url = root.activeSpriteUrl
+        // Derive from dexId/style directly: activeSpriteUrl's binding may
+        // still hold the previous critter inside onActiveCritterChanged.
+        var url = RoamGen.PokeDashGenerator.spriteUrl(dexId, style)
         root.spriteSource = ""
-        cacheProc.token = token
-        cacheProc.command = ["sh", "-c",
-            'dir="$HOME/.cache/pokedash"; file="$dir/$1-$2.gif"; ' +
-            'if [ -s "$file" ]; then printf "file://%s" "$file"; exit 0; fi; ' +
-            'mkdir -p "$dir" && curl -fsSL --max-time 15 -o "$file.tmp" "$3" ' +
-            '&& mv "$file.tmp" "$file" && printf "file://%s" "$file" || printf "%s" "$3"',
-            "pokedash-cache", String(dexId), style, url]
-        cacheProc.running = true
+        var proc = spriteProcComponent.createObject(root, {
+            token: token,
+            command: ["sh", "-c",
+                'dir="$HOME/.cache/pokedash"; file="$dir/$1-$2.gif"; tmp="$file.tmp.$$"; ' +
+                'if [ -s "$file" ]; then printf "file://%s" "$file"; exit 0; fi; ' +
+                'mkdir -p "$dir" && curl -fsSL --max-time 15 -o "$tmp" "$3" ' +
+                '&& mv "$tmp" "$file" && printf "file://%s" "$file" ' +
+                '|| { rm -f "$tmp"; printf "%s" "$3"; }',
+                "pokedash-cache", String(dexId), style, url]
+        })
+        proc.running = true
     }
 
-    Process {
-        id: cacheProc
-        property int token: 0
-        stdout: StdioCollector {
-            onStreamFinished: {
-                // Ignore results for a critter/style we've moved on from.
-                if (cacheProc.token === root.resolveToken)
-                    root.spriteSource = text.trim()
+    Component {
+        id: spriteProcComponent
+        Process {
+            id: proc
+            property int token: 0
+            stdout: StdioCollector {
+                onStreamFinished: {
+                    if (proc.token === root.resolveToken)
+                        root.spriteSource = text.trim()
+                }
             }
+            onExited: Qt.callLater(proc.destroy)
         }
     }
 
