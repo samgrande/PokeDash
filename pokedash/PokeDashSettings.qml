@@ -10,8 +10,6 @@ PluginSettings {
     SelectionSetting {
         settingKey: "selectedCritter"
         label: I18n.tr("Pokemon")
-        // Mirrors PokeDashGenerator.defaultRoster — keep entries in sync if you
-        // add/rename/remove critters in PokeDashGenerator.js.
         options: RoamGen.PokeDashGenerator.rosterOptions()
         defaultValue: RoamGen.PokeDashGenerator.defaultRoster[0].name
     }

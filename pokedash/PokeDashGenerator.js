@@ -28,7 +28,7 @@ var PokeDashGenerator = {
     { name: "Ditto", dexId: 132, frameW: 32, frameH: 32, animated: true },
     { name: "Cubone", dexId: 104, frameW: 32, frameH: 32, animated: true },
     { name: "Bellsprout", dexId: 69, frameW: 32, frameH: 32, animated: true },
-    { name: "Zoobat", dexId: 41, frameW: 32, frameH: 32, animated: true },
+    { name: "Zubat", dexId: 41, frameW: 32, frameH: 32, animated: true },
     { name: "Arcanine", dexId: 59, frameW: 32, frameH: 32, animated: true },
     { name: "Exeggutor", dexId: 103, frameW: 32, frameH: 32, animated: true },
     { name: "Machamp", dexId: 68, frameW: 32, frameH: 32, animated: true },
@@ -49,9 +49,11 @@ var PokeDashGenerator = {
     { name: "Sandslash", dexId: 28, frameW: 32, frameH: 32, animated: true },
     { name: "Ninetales", dexId: 38, frameW: 32, frameH: 32, animated: true },
     { name: "Tauros", dexId: 128, frameW: 32, frameH: 32, animated: true },
+    { name: "Wooloo", dexId: 831, frameW: 32, frameH: 32, animated: true },
     ],
 
   getByName: function(name, roster) {
+    if (name === "Zoobat") name = "Zubat" // pre-rename saved setting
     var list = roster && roster.length ? roster : this.defaultRoster
     for (var i = 0; i < list.length; i++) {
       if (list[i].name === name) return list[i]
