@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import qs.Common
 import qs.Services
 import qs.Modules.Plugins
@@ -26,6 +27,46 @@ DesktopPluginComponent {
     readonly property var activeCritter: RoamGen.PokeDashGenerator.getByName(root.selectedCritter, root.roster)
     readonly property string activeSpriteUrl: RoamGen.PokeDashGenerator.spriteUrl(root.activeCritter.dexId, root.spriteStyle)
 
+    // --- Offline sprite cache -------------------------------------------
+    // Local-first: ~/.cache/pokedash/<dexId>-<style>.gif if present,
+    // otherwise download it there (via .tmp + rename so a killed
+    // download can't leave a corrupt file), otherwise remote URL.
+    property string spriteSource: ""
+    property int resolveToken: 0
+
+    function resolveSprite() {
+        var token = ++root.resolveToken
+        var dexId = root.activeCritter.dexId
+        var style = root.spriteStyle
+        var url = root.activeSpriteUrl
+        root.spriteSource = ""
+        cacheProc.token = token
+        cacheProc.command = ["sh", "-c",
+            'dir="$HOME/.cache/pokedash"; file="$dir/$1-$2.gif"; ' +
+            'if [ -s "$file" ]; then printf "file://%s" "$file"; exit 0; fi; ' +
+            'mkdir -p "$dir" && curl -fsSL --max-time 15 -o "$file.tmp" "$3" ' +
+            '&& mv "$file.tmp" "$file" && printf "file://%s" "$file" || printf "%s" "$3"',
+            "pokedash-cache", String(dexId), style, url]
+        cacheProc.running = true
+    }
+
+    Process {
+        id: cacheProc
+        property int token: 0
+        stdout: StdioCollector {
+            onStreamFinished: {
+                // Ignore results for a critter/style we've moved on from.
+                if (cacheProc.token === root.resolveToken)
+                    root.spriteSource = text.trim()
+            }
+        }
+    }
+
+    onActiveCritterChanged: resolveSprite()
+    onSpriteStyleChanged: resolveSprite()
+    Component.onCompleted: resolveSprite()
+    // --------------------------------------------------------------------
+
     Rectangle {
         anchors.fill: parent
         radius: Theme.cornerRadius
@@ -50,7 +91,7 @@ DesktopPluginComponent {
                 id: frameView
                 anchors.fill: parent
                 visible: !root.activeCritter.animated
-                source: root.activeCritter.animated ? "" : root.activeSpriteUrl
+                source: root.activeCritter.animated ? "" : root.spriteSource
                 fillMode: Image.Pad
                 sourceClipRect: Qt.rect(frameIndex * root.activeCritter.frameW, 0, root.activeCritter.frameW, root.activeCritter.frameH)
                 property int frameIndex: 0
@@ -67,7 +108,7 @@ DesktopPluginComponent {
                 id: gifView
                 anchors.fill: parent
                 visible: root.activeCritter.animated
-                source: root.activeCritter.animated ? root.activeSpriteUrl : ""
+                source: root.activeCritter.animated ? root.spriteSource : ""
             }
         }
     }
